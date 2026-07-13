@@ -301,15 +301,12 @@ def behavioral_checks(wt: Path, change_type: str) -> list[dict]:
                     fn()
                     results.append({"name": f"canned netlock:{name}",
                                     "passed": False, "detail": "should have raised"})
-                except netlock.NetworkLockError as e:
+                except netlock.NetworkLockError:
                     results.append({"name": f"canned netlock:{name}",
                                     "passed": True, "detail": "blocked"})
                 except Exception as e:
-                    import traceback
-                    tb = traceback.format_exc()
                     results.append({"name": f"canned netlock:{name}",
-                                    "passed": False,
-                                    "detail": f"{type(e).__name__}: {str(e)[:80]}\n  TB: {tb.splitlines()[-3:]}"})
+                                    "passed": False, "detail": f"{type(e).__name__}: {str(e)[:60]}"})
         finally:
             if "netlock" in sys.modules:
                 del sys.modules["netlock"]
