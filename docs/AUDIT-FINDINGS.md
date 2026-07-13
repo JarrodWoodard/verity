@@ -195,7 +195,7 @@ the source. No additional conversation_loop.py patch is needed.
 Defense-in-depth happens at Phase 2 (toolsets.yaml omits Nous) and
 Phase 3 (network namespace blocks inference-api.nousresearch.com).
 
-### Patch 0010 rationale
+### Patch 0011 rationale
 
 cua-driver's `cua_telemetry` default is already `False` upstream
 (see `hermes_cli/config.py:3259-3265`). If a future Hermes release
@@ -207,3 +207,39 @@ flips that default, the defense is:
 This is more robust than patching config.py (which upstream could
 restructure). Patch 0010 remains as a placeholder so the audit
 numbering stays stable.
+
+## Phase 2 — Override layer
+
+```
+verity/
+├── system_prompt.md       — Verity's identity, capabilities, constraints (prepended to agent prompt)
+├── toolsets.yaml          — default-deny list + allowed messaging platforms
+├── providers.yaml         — provider allowlist + network allowlist
+├── main.py                — entrypoint; validates config before launching Hermes
+└── patches/
+    └── 0011-verity-system-prompt-hook.patch  — Hermes reads VERITY_SYSTEM_PROMPT env var, prepends to stable tier
+```
+
+### Verification
+
+- **Patch 0011:** apply-check exits 0; runtime test confirms
+  `VERITY_SYSTEM_PROMPT` is prepended to the stable tier ahead of
+  SOUL.md and DEFAULT_AGENT_IDENTITY; without the env var, no
+  injection; whitespace-only treated as not-set.
+- **main.py --check:**
+  - Valid config (provider=minimax, base_url=api.minimax.io) → exit 0
+  - Denied provider (nous) → exit 1, 3 violations reported
+  - Bad base_url (evil.example.com) → exit 1, 1 violation reported
+  - Excluded toolset (hermes-nous-portal) → exit 1, 1 violation reported
+- **main.py audit providers / audit toolsets:** shows current config.
+
+### What Phase 2 catches that patches alone don't
+
+- **Behavioral leaks that future Hermes releases might introduce.**
+  If patch 0001 is somehow reverted or bypassed, Verity's prompt
+  (which is prepended *first*) tells the agent to refuse any
+  Nous-related upsell anyway.
+- **Toolset re-introduction.** If a future Hermes release enables
+  `hermes-cua` by default, the toolset deny-list refuses to start.
+- **Provider drift.** If a user accidentally switches to a denied
+  provider, the entrypoint refuses to launch.

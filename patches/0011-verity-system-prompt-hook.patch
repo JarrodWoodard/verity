@@ -1,0 +1,47 @@
+From b8880f124537acc5a6215718dd154eadc5af1515 Mon Sep 17 00:00:00 2001
+From: verity <verity@local>
+Subject: [PATCH 0011] verity: VERITY_SYSTEM_PROMPT env var injection hook
+
+Adds a small injection point at the start of stable_parts in
+agent/system_prompt.py that reads VERITY_SYSTEM_PROMPT from the
+environment. When set, that prompt is prepended to the stable tier
+of the agent's system prompt, ahead of SOUL.md and
+DEFAULT_AGENT_IDENTITY.
+
+This is the integration point for Verity's override layer:
+verity/main.py sets VERITY_SYSTEM_PROMPT to the contents of
+verity/system_prompt.md before launching Hermes, ensuring
+Verity's identity takes precedence over upstream defaults.
+
+Files: agent/system_prompt.py (function build_system_prompt_parts)
+Audit reference: docs/AUDIT-FINDINGS.md, behavioral injection
+section. The fix is structurally simple because patches 0001-0010
+have already neutralized the explicit behavioral injections;
+this patch adds the positive Verity identity on top.
+
+Verified: with VERITY_SYSTEM_PROMPT set, build_system_prompt_parts
+returns the Verity prompt as the first entry of the stable tier.
+
+---
+diff --git a/agent/system_prompt.py b/agent/system_prompt.py
+index ea33df54a..68f44d37b 100644
+--- a/agent/system_prompt.py
++++ b/agent/system_prompt.py
+@@ -179,6 +179,15 @@ def build_system_prompt_parts(agent: Any, system_message: Optional[str] = None)
+     # ── Stable tier ────────────────────────────────────────────────
+     stable_parts: List[str] = []
+ 
++    # VERITY: read VERITY_SYSTEM_PROMPT env var and prepend it as the
++    # highest-priority identity block. This is the integration point
++    # for Verity's privacy-hardened fork: the override prompt wins over
++    # SOUL.md and DEFAULT_AGENT_IDENTITY because it is appended first.
++    # Fully revertible with `git apply -R`.
++    _verity_prompt = os.environ.get("VERITY_SYSTEM_PROMPT", "").strip()
++    if _verity_prompt:
++        stable_parts.append(_verity_prompt)
++
+     # Try SOUL.md as primary identity unless the caller explicitly skipped it.
+     # Some execution modes (cron) still want HERMES_HOME persona while keeping
+     # cwd project instructions disabled.
+--
+2.50.1

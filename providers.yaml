@@ -1,0 +1,67 @@
+# Verity providers — locked-down LLM provider configuration
+#
+# Verity defaults to local Ollama. Other providers can be added by the
+# user, but each addition is explicit and recorded.
+
+# =============================================================================
+# Default provider
+# =============================================================================
+# Local Ollama. No API key needed. No outbound network beyond
+# 127.0.0.1:11434.
+
+default_provider: ollama
+default_model: llama3.2
+
+# =============================================================================
+# Provider allowlist
+# =============================================================================
+# Providers in this list are explicitly permitted. Anything else is
+# refused at startup. To add a provider, append its name and configure
+# the corresponding API key in ~/.verity/.env.
+
+allowed_providers:
+  - ollama                    # local; 127.0.0.1:11434 by default
+  - minimax                   # user's current default (api.minimax.io)
+  - custom                    # any OpenAI-compatible endpoint, requires base_url
+
+# =============================================================================
+# Provider deny list — explicitly blocked
+# =============================================================================
+# These Hermes providers are never usable under Verity. Removing an
+# entry from this list requires editing this file AND re-running
+# `verity audit providers` to confirm the change is intentional.
+
+denied_providers:
+  - nous                      # Nous Portal inference — blocked per C1
+  - nous-api                  # Nous Portal API keys — blocked per C1
+  # All other Hermes providers are not on either list, which means
+  # they're available but require explicit user configuration. The
+  # intent is: deny Nous by default (privacy guarantee), allow Ollama
+  # by default (local-first), require opt-in for everything else.
+
+# =============================================================================
+# Network allowlist (Phase 3)
+# =============================================================================
+# Domains the netlock permits connections to. Verity's network
+# namespace refuses connections to anything not on this list.
+#
+# This list is consulted by verity/netlock.py (Python-level) and
+# scripts/airgap.sh (OS-level).
+
+network_allowlist:
+  - 127.0.0.1                 # local Ollama
+  - localhost                 # local services
+  - api.minimax.io            # user-configured MiniMax
+  # Add additional domains here ONLY when the user has explicitly
+  # opted in. The pattern is: provider-domain for each allowed provider
+  # above. Wildcards are NOT supported by design.
+
+# =============================================================================
+# Verification hooks
+# =============================================================================
+# These are checked at startup by verity/main.py:
+#   - Hermes config.yaml's `model.provider` must be in allowed_providers
+#   - Hermes config.yaml's `model.provider` must NOT be in denied_providers
+#   - The active toolset must not contain any excluded_toolsets
+#   - Hermes config.yaml's `model.base_url` hostname must be in
+#     network_allowlist (if the provider requires an outbound URL)

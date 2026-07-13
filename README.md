@@ -22,9 +22,13 @@ verity/
 ├── audit/
 │   └── NETWORK-SINKS.md — every network egress site, classified
 ├── patches/             — numbered .patch files applied against pinned Hermes ref
-└── scripts/
-    ├── PINNED-REF       — git SHA verity is pinned to
-    └── regen-vendor.sh  — creates tmp worktree for patch generation
+├── scripts/
+│   ├── PINNED-REF       — git SHA verity is pinned to
+│   └── regen-vendor.sh  — creates tmp worktree for patch generation
+├── system_prompt.md     — Verity's identity block (prepended to agent prompt)
+├── toolsets.yaml        — default-deny toolset list
+├── providers.yaml       — provider + network allowlist
+└── main.py              — entrypoint; validates config, then launches Hermes
 ```
 
 ## How patches are generated
@@ -43,6 +47,40 @@ cd /path/to/verity
 
 The pinned Hermes at `~/.hermes/hermes-agent/` is **never modified**.
 The tmp worktree is isolated and disposable.
+
+## How to run
+
+`verity/main.py` is the entrypoint. It validates the user's Hermes
+config against Verity's allowlists and refuses to launch if there's
+a violation.
+
+```bash
+# Check current config without launching
+python3 verity/main.py --check
+
+# Launch Hermes CLI through Verity (sets VERITY_SYSTEM_PROMPT,
+# validates provider/base_url/toolsets)
+python3 verity/main.py
+
+# Launch with self-development harness (Phase 4)
+python3 verity/main.py selfdev
+
+# Inspect current provider/toolset configuration
+python3 verity/main.py audit providers
+python3 verity/main.py audit toolsets
+
+# Add a domain to the network allowlist (explicit opt-in)
+python3 verity/main.py allow api.example.com
+```
+
+The privacy guarantee is enforced at three independent layers:
+
+1. **Source patches** (`verity/patches/`) strip C1/C2/C3/C4 sites.
+2. **Override layer** (`verity/system_prompt.md` + `verity/main.py`)
+   replaces the agent's identity and refuses to launch on
+   misconfiguration.
+3. **Network namespace** (Phase 3, `scripts/airgap.sh`) blocks any
+   outbound connection not on `verity/providers.yaml` `network_allowlist`.
 
 ## Guarantees (design goals)
 

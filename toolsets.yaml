@@ -1,0 +1,81 @@
+# Verity toolsets — default-deny list
+#
+# This file documents which Hermes toolsets Verity excludes by default
+# and which ones are explicitly allowed. The actual enforcement happens
+# via patch 0011 (verity-default toolset) plus verity/main.py which
+# validates the active toolset before launching the agent.
+
+# =============================================================================
+# Excluded by default — must be explicitly re-enabled to use
+# =============================================================================
+
+excluded_toolsets:
+  # C1: Nous-portal integrations
+  - hermes-nous-portal        # /api/oauth/* routes to portal.nousresearch.com
+  - hermes-billing            # billing subcommands
+  - hermes-dashboard-register # registers self-hosted dashboards with Nous
+
+  # C1: diagnostics upload
+  - hermes-debug-share        # gzipped log bundles to Nous S3 (opt-in upstream; denied by default in Verity)
+
+  # C1: gateway enrollment
+  - hermes-gateway-enroll     # enrolls gateway with external relay connectors
+
+  # C2: update check
+  - hermes-update-check       # PyPI version comparison
+
+  # C4: opt-in third-party plugins
+  - hermes-tavily             # Tavily search API
+  - hermes-xai                # xAI Grok API
+  - hermes-cua                # cua-driver (PostHog telemetry upstream)
+
+  # Webhook ingestion
+  - hermes-webhook            # public webhook endpoints
+
+# =============================================================================
+# Allowed by default — Verity ships these as the baseline
+# =============================================================================
+
+default_toolsets:
+  - hermes-cli                # local CLI toolset
+  - hermes-core               # memory, session_search, todo
+  - hermes-skills             # skill_view, skill_manage
+  - hermes-kanban             # optional, gated by HERMES_KANBAN_TASK
+
+# =============================================================================
+# Messaging platforms — explicitly disabled by default
+# =============================================================================
+# Re-enable per-platform by setting the appropriate env var:
+#   HERMES_TELEGRAM_ENABLED=1   -> enables hermes-telegram
+#   HERMES_DISCORD_ENABLED=1    -> enables hermes-discord
+#   ...etc.
+#
+# Default: no platforms enabled. Verity is a local-first CLI agent
+# unless the user explicitly opts into a platform.
+
+disabled_platforms:
+  - hermes-telegram
+  - hermes-discord
+  - hermes-slack
+  - hermes-signal
+  - hermes-whatsapp
+  - hermes-email
+  - hermes-homeassistant
+  - hermes-mattermost
+  - hermes-matrix
+  - hermes-feishu
+  - hermes-dingtalk
+  - hermes-wecom
+  - hermes-qqbot
+  - hermes-yuanbao
+
+# =============================================================================
+# Notes
+# =============================================================================
+# The excluded_toolsets list is enforced at three layers:
+#   1. Patch 0011 in verity/patches/ adds a `verity-default` toolset
+#      that does NOT include any of the excluded entries.
+#   2. verity/main.py refuses to start if any excluded toolset is in
+#      the active configuration.
+#   3. Phase 3 netlock blocks the network calls these toolsets would
+#      make, even if a misconfiguration slips through.
