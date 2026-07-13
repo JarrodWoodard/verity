@@ -21,10 +21,28 @@ verity/
 │   └── AUDIT-FINDINGS.md — code-level audit notes
 ├── audit/
 │   └── NETWORK-SINKS.md — every network egress site, classified
-├── patches/             — numbered .diff files applied against pinned Hermes ref
-├── scripts/             — airgap.sh, audit-network.sh, audit-shell.sh (Phase 3+)
-└── vendor/              — pinned Hermes ref (added in Phase 1)
+├── patches/             — numbered .patch files applied against pinned Hermes ref
+└── scripts/
+    ├── PINNED-REF       — git SHA verity is pinned to
+    └── regen-vendor.sh  — creates tmp worktree for patch generation
 ```
+
+## How patches are generated
+
+We never store a persistent copy of Hermes in this repo. To generate
+or update a patch:
+
+```bash
+./scripts/regen-vendor.sh           # creates /tmp/verity-hermes-<pid>/
+cd /tmp/verity-hermes-<pid>          # work in tmp, not verity
+# make your edit
+git diff path/to/file.py > /path/to/verity/patches/NNNN-name.patch
+cd /path/to/verity
+./scripts/regen-vendor.sh --clean   # throw away the tmp worktree
+```
+
+The pinned Hermes at `~/.hermes/hermes-agent/` is **never modified**.
+The tmp worktree is isolated and disposable.
 
 ## Guarantees (design goals)
 

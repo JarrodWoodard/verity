@@ -155,15 +155,16 @@ Verity's audit must include a per-skill scan for anything that says
 each revertible, each with a clear audit entry above. Apply in
 order against the pinned Hermes ref (`b8880f124`).
 
-Patches live in `patches/`. They are git-applied against a checked-out
-`vendor/hermes-agent/` at the pinned ref. The patch generation
+Patches live in `patches/`. They are applied against a tmp
+worktree created by `scripts/regen-vendor.sh` — Hermes source is
+never copied persistently into this repo. The patch generation
 workflow:
 
 ```
-cd vendor/hermes-agent
+./scripts/regen-vendor.sh              # creates /tmp/verity-hermes-<pid>/
+cd /tmp/verity-hermes-<pid>             # work in tmp, never in verity
 # make the edit
-git diff path/to/file.py > ../../patches/NNNN-name.patch
-cd ../..
-# verify on pristine tree:
-cd vendor/hermes-agent && git checkout . && git apply --check ../../patches/NNNN-name.patch
+git diff path/to/file.py > /path/to/verity/patches/NNNN-name.patch
+cd /path/to/verity
+./scripts/regen-vendor.sh --clean      # throw away the tmp worktree
 ```

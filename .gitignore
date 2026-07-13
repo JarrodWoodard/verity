@@ -1,5 +1,7 @@
 # Verity working state
-vendor/
+# vendor/ is intentionally NOT gitignored — if it ever appears, it
+# means the workflow was bypassed. Patches must be generated in /tmp
+# via scripts/regen-vendor.sh, never against a persistent copy here.
 .venv/
 __pycache__/
 *.pyc
