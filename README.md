@@ -25,11 +25,15 @@ verity/
 ├── scripts/
 │   ├── PINNED-REF       — git SHA verity is pinned to
 │   ├── regen-vendor.sh  — creates tmp worktree for patch generation
-│   └── airgap.sh        — Layer 3: OS-level network namespace + iptables
+│   ├── airgap.sh        — Layer 3: OS-level network namespace + iptables
+│   └── verity-supervisor.sh — pidfile-based supervised restart
 ├── system_prompt.md     — Verity's identity block (prepended to agent prompt)
 ├── toolsets.yaml        — default-deny toolset list
 ├── providers.yaml       — provider + network allowlist
 ├── netlock.py           — Layer 2: Python-level egress filter
+├── selfdev.py           — Phase 4: self-development orchestrator
+├── update.py            — Phase 5: Hermes update pipeline
+├── tests/               — canned test batteries for selfdev/update
 └── main.py              — entrypoint; validates config, then launches Hermes
 ```
 
