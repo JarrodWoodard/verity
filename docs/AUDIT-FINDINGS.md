@@ -195,7 +195,7 @@ the source. No additional conversation_loop.py patch is needed.
 Defense-in-depth happens at Phase 2 (toolsets.yaml omits Nous) and
 Phase 3 (network namespace blocks inference-api.nousresearch.com).
 
-### Patch 0011 rationale
+### Patch 0010 rationale
 
 cua-driver's `cua_telemetry` default is already `False` upstream
 (see `hermes_cli/config.py:3259-3265`). If a future Hermes release
@@ -207,6 +207,19 @@ flips that default, the defense is:
 This is more robust than patching config.py (which upstream could
 restructure). Patch 0010 remains as a placeholder so the audit
 numbering stays stable.
+
+### Patch 0011 rationale
+
+`agent/system_prompt.py` is where the agent's stable prompt tier is
+assembled. Verity adds a 9-line block that reads `VERITY_SYSTEM_PROMPT`
+from the environment and prepends it to `stable_parts` ahead of
+SOUL.md and DEFAULT_AGENT_IDENTITY. Verity's `main.py` sets this env
+var to the contents of `verity/system_prompt.md` before launching
+Hermes, so Verity's identity takes precedence over upstream defaults.
+
+The patch is the smallest possible integration point — it doesn't
+modify any of the existing prompt-building logic, just adds one
+injection. Fully revertible with `git apply -R`.
 
 ## Phase 2 — Override layer
 
