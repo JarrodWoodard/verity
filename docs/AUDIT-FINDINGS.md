@@ -136,24 +136,25 @@ Verity's audit must include a per-skill scan for anything that says
 | C5 provider calls | many | Allowlist on explicit config |
 | C6 local gateway | many | Allowlist on explicit config |
 
-## Patch numbering (Phase 1)
+## Patch numbering (Phase 1) — ACTUAL STATE
 
 ```
-0001-kill-nous-subscription-prompt.patch  ✅ WRITTEN — agent/prompt_builder.py: build_nous_subscription_prompt() → no-op
-0002-strip-nous-portal-account.diff       — disables get_nous_portal_account_info in nous_account.py
-0003-strip-nous-billing.diff              — makes hermes billing subcommands no-op + _portal_request fail closed
-0004-strip-nous-dashboard-register.diff
-0005-strip-nous-diagnostics-upload.diff
-0006-strip-nous-gateway-enroll.diff
-0007-strip-nous-entitlement-loop.diff     — conversation_loop._nous_entitlement_message + _try_refresh_nous_paid_entitlement_credentials + inline callsites
-0008-strip-pypi-update-check.diff
-0009-gate-windows-node-heal.diff
-0010-denylist-cua-telemetry.diff          — config + plugin disabling
+0001-kill-nous-subscription-prompt.patch       ✅  prompt_builder.py behavioral injection -> no-op
+0002-disable-nous-account-fetch.patch          ✅  nous_account.py:563 _fetch_nous_account_info -> {}
+0003-disable-nous-billing-request.patch        ✅  nous_billing.py:266 _request -> BillingError raise
+0004-disable-dashboard-register.patch          ✅  dashboard_register.py:93 _register_self_hosted_client -> RuntimeError
+0005-disable-diagnostics-upload.patch          ✅  diagnostics_upload.py request_upload_url -> RuntimeError
+0006-disable-gateway-enroll.patch              ✅  gateway_enroll.py _post_enroll -> RuntimeError
+0007-noop-agent-loop-entitlement-blocked.patch ✅  NO-OP — agent-loop Nous calls blocked transitively by patch 0002
+0008-disable-pypi-update-check.patch           ✅  banner.py:265 _fetch_pypi_latest -> None
+0009-gate-windows-node-heal.patch              ✅  constants.py:349 _heal_managed_node_windows -> no-op (gated behind VERITY_RECOVER_NODE=1)
+0010-denylist-cua-telemetry.patch              ⚠️  PLACEHOLDER — defaults already False upstream; defense lives in Phase 2 toolsets.yaml
 ```
 
-10 patches total. 1 written so far (0001). Each independent,
-each revertible, each with a clear audit entry above. Apply in
-order against the pinned Hermes ref (`b8880f124`).
+10 patches total. 8 are real source patches, 1 is a documented
+no-op (0007), 1 is a placeholder explaining why no source change
+is needed yet (0010). All apply cleanly to the pinned Hermes ref
+(`b8880f124`). All runtime-verified where applicable.
 
 Patches live in `patches/`. They are applied against a tmp
 worktree created by `scripts/regen-vendor.sh` — Hermes source is
@@ -168,3 +169,41 @@ git diff path/to/file.py > /path/to/verity/patches/NNNN-name.patch
 cd /path/to/verity
 ./scripts/regen-vendor.sh --clean      # throw away the tmp worktree
 ```
+
+### Verification standard applied to each patch
+
+For every patch 0001-0009:
+
+1. `git apply --check` against a pristine tree at the pinned ref
+   exits 0.
+2. After apply, the affected function still has the right
+   signature so callers don't break.
+3. The function body is what the patch says it is — confirmed by
+   AST parse (`type(node.body[-1]).__name__` matches expectation).
+4. Runtime tripwire test: replace `urllib.request.urlopen` with a
+   tripwire that records any calls, invoke the patched function,
+   assert zero recorded calls.
+
+### Patch 0007 rationale
+
+The conversation_loop.py agent-loop C1 surface reaches Nous Portal
+through `get_nous_portal_account_info()` in nous_account.py, whose
+network egress `_fetch_nous_account_info` is disabled by patch
+0002. Therefore the agent loop's phone-home is already blocked at
+the source. No additional conversation_loop.py patch is needed.
+
+Defense-in-depth happens at Phase 2 (toolsets.yaml omits Nous) and
+Phase 3 (network namespace blocks inference-api.nousresearch.com).
+
+### Patch 0010 rationale
+
+cua-driver's `cua_telemetry` default is already `False` upstream
+(see `hermes_cli/config.py:3259-3265`). If a future Hermes release
+flips that default, the defense is:
+
+  1. Phase 2 toolsets.yaml omits `cua-driver` from default toolsets.
+  2. The toolset deny-list is enforced at hermes startup.
+
+This is more robust than patching config.py (which upstream could
+restructure). Patch 0010 remains as a placeholder so the audit
+numbering stays stable.

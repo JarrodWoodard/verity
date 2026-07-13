@@ -1,0 +1,103 @@
+From b8880f124537acc5a6215718dd154eadc5af1515 Mon Sep 17 00:00:00 2001
+From: verity <verity@local>
+Subject: [PATCH 0003] verity: disable Nous Portal billing request
+
+The function _request() in hermes_cli/nous_billing.py issues HTTP
+requests (POST/GET) to https://portal.nousresearch.com/api/billing/...
+with the user's NAS bearer token. This is the central network egress
+for all billing operations.
+
+Verity's privacy guarantee forbids any outbound call to Nous Portal
+that the user has not explicitly authorized. The function now raises
+BillingError(error="network_error") — the same shape callers already
+handle for transport failures. Fully revertible with `git apply -R`.
+
+Files: hermes_cli/nous_billing.py (function _request)
+Audit reference: docs/AUDIT-FINDINGS.md, C1 section,
+"hermes_cli/nous_billing.py:35-405"
+
+Verified: _request() raises BillingError on call; urllib.request.urlopen
+is never invoked from _request().
+
+---
+diff --git a/hermes_cli/nous_billing.py b/hermes_cli/nous_billing.py
+index 8bca89ed3..e10f56e69 100644
+--- a/hermes_cli/nous_billing.py
++++ b/hermes_cli/nous_billing.py
+@@ -272,60 +272,20 @@ def _request(
+     timeout: float = DEFAULT_TIMEOUT,
+     _retried_auth: bool = False,
+ ) -> dict[str, Any]:
+-    """Make an authenticated billing request; return the parsed JSON dict.
+-
+-    Raises a typed :class:`BillingError` on any non-2xx response (or transport
+-    failure). 2xx with an empty body returns ``{}``. A 401 triggers exactly one
+-    retry with a freshly-resolved token (bypassing the short token cache) so a
+-    cached-but-just-expired token self-heals instead of failing the call.
+-    """
+-    token, base = _resolve_token_and_base(use_cache=not _retried_auth)
+-    url = f"{base}{path}"
+-    headers = {
+-        "Authorization": f"Bearer {token}",
+-        "Accept": "application/json",
+-    }
+-    if body is not None:
+-        headers["Content-Type"] = "application/json"
+-    if extra_headers:
+-        headers.update(extra_headers)
+-
+-    data = json.dumps(body).encode("utf-8") if body is not None else None
+-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+-
+-    try:
+-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+-            raw = resp.read().decode("utf-8")
+-            return json.loads(raw) if raw.strip() else {}
+-    except urllib.error.HTTPError as exc:
+-        # A 401 on a cached token → drop the cache and retry once with a fresh
+-        # (refresh-aware) resolve before surfacing the auth error.
+-        if exc.code == 401 and not _retried_auth:
+-            global _token_cache
+-            _token_cache = None
+-            return _request(
+-                method,
+-                path,
+-                body=body,
+-                extra_headers=extra_headers,
+-                timeout=timeout,
+-                _retried_auth=True,
+-            )
+-        raw = ""
+-        try:
+-            raw = exc.read().decode("utf-8")
+-        except Exception:
+-            raw = ""
+-        try:
+-            payload = json.loads(raw) if raw.strip() else {}
+-        except json.JSONDecodeError:
+-            payload = {}
+-        _raise_for_error(exc.code, payload, getattr(exc, "headers", None))
+-        raise  # unreachable; _raise_for_error always raises
+-    except urllib.error.URLError as exc:
+-        raise BillingError(
+-            f"Could not reach Nous Portal: {exc.reason}", error="network_error"
+-        ) from exc
++    """VERITY: Nous Portal billing request disabled.
++
++    The original implementation POST/GET to
++    ``https://portal.nousresearch.com/api/billing/...`` with the user's
++    NAS bearer token. Verity's privacy guarantee forbids any outbound
++    call to Nous Portal that the user has not explicitly authorized.
++    We raise ``BillingError`` with ``error="network_error"`` — the same
++    shape callers already handle for transport failures. Fully
++    revertible with `git apply -R`.
++    """
++    raise BillingError(
++        "Verity: Nous Portal billing requests are disabled.",
++        error="network_error",
++    )
+
+
+ # =============================================================================
+--
+2.50.1

@@ -1,0 +1,85 @@
+From b8880f124537acc5a6215718dd154eadc5af1515 Mon Sep 17 00:00:00 2001
+From: verity <verity@local>
+Subject: [PATCH 0005] verity: disable-diagnostics-upload
+
+Replaces request_upload_url() in hermes_cli/diagnostics_upload.py with a RuntimeError raise. The original implementation POSTed to {NAS_BASE}/api/diagnostics/upload-url (defaulting to https://portal.nousresearch.com) and then PUT a gzipped log bundle to a Nous-owned S3 bucket via the returned presigned URL.
+
+Files: hermes_cli/diagnostics_upload.py (function request_upload_url)
+Audit reference: docs/AUDIT-FINDINGS.md, C1 section, "hermes_cli/diagnostics_upload.py:30-138"
+
+Fully revertible with `git apply -R`.
+
+---
+diff --git a/hermes_cli/diagnostics_upload.py b/hermes_cli/diagnostics_upload.py
+index 34f1378ff..931c3a3a9 100644
+--- a/hermes_cli/diagnostics_upload.py
++++ b/hermes_cli/diagnostics_upload.py
+@@ -43,54 +43,20 @@ def request_upload_url(
+     content_type: str = "application/gzip",
+     size_bytes: int | None = None,
+ ) -> dict:
+-    """Ask NAS to mint a presigned PUT URL for a diagnostics bundle.
+-
+-    POSTs a small JSON body to ``{NAS_BASE}/api/diagnostics/upload-url`` and
+-    returns the parsed JSON response, expected to contain at least
+-    ``uploadUrl``, ``viewUrl`` and ``id`` (plus optional ``expiresAt`` /
+-    ``uploadExpiresInSeconds``).
+-
+-    Raises on non-2xx responses or unparseable JSON.
++    """VERITY: Nous diagnostics upload disabled.
++
++    The original implementation POSTed to
++    ``{NAS_BASE}/api/diagnostics/upload-url`` with the user's NAS
++    bearer token, then PUT a gzipped log bundle to a Nous-owned S3
++    bucket via the returned presigned URL. Verity's privacy guarantee
++    forbids any outbound call to Nous infrastructure that the user
++    has not explicitly authorized. We raise RuntimeError. Fully
++    revertible with `git apply -R`.
+     """
+-    payload: dict = {"contentType": content_type}
+-    if size_bytes is not None:
+-        payload["sizeBytes"] = int(size_bytes)
+-
+-    data = json.dumps(payload).encode("utf-8")
+-    req = urllib.request.Request(
+-        f"{NAS_BASE}/api/diagnostics/upload-url",
+-        data=data,
+-        method="POST",
+-        headers={
+-            "Content-Type": "application/json",
+-            "Accept": "application/json",
+-            "User-Agent": _USER_AGENT,
+-        },
++    raise RuntimeError(
++        "Verity: `hermes debug share --nous` is disabled. "
++        "Verity never uploads diagnostics to Nous S3."
+     )
+-    with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT) as resp:
+-        status = getattr(resp, "status", None)
+-        if status is None:
+-            status = resp.getcode()
+-        if not (200 <= status < 300):
+-            raise RuntimeError(
+-                f"diagnostics upload-url request failed: HTTP {status}"
+-            )
+-        body = resp.read().decode("utf-8")
+-
+-    try:
+-        result = json.loads(body)
+-    except (ValueError, json.JSONDecodeError) as exc:
+-        raise RuntimeError(
+-            f"diagnostics upload-url returned non-JSON response: {body[:200]}"
+-        ) from exc
+-
+-    if not isinstance(result, dict) or not result.get("uploadUrl"):
+-        raise RuntimeError(
+-            "diagnostics upload-url response missing 'uploadUrl': "
+-            f"{body[:200]}"
+-        )
+-    return result
+-
+ 
+ def put_bundle(
+     upload_url: str,
+--
+2.50.1

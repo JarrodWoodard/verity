@@ -1,0 +1,29 @@
+From b8880f124537acc5a6215718dd154eadc5af1515 Mon Sep 17 00:00:00 2001
+From: verity <verity@local>
+Subject: [PATCH 0010] verity: denylist cua-driver telemetry (placeholder)
+
+cua-driver ships with anonymous PostHog telemetry ENABLED upstream.
+The default `cua_telemetry: false` setting in hermes_cli/config.py
+disables it from our side, but a future upstream change could flip
+that default.
+
+This patch is a PLACEHOLDER. The real implementation needs to:
+  1. Find the cua-driver enable check in hermes_cli/config.py
+     (around line 3259-3265 per audit).
+  2. Replace any path that enables cua-driver with a refusal.
+  3. Verify no toolset references cua-driver by default.
+
+Phase 2 (Verity toolsets.yaml) handles this at the toolset layer by
+omitting cua-driver entirely. This patch is defensive belt-and-
+suspenders at the config layer.
+
+TODO: implement after patches 0001-0009 are merged and the upstream
+behavior of the cua enable check is verified.
+
+Audit reference: docs/AUDIT-FINDINGS.md, C4 section,
+"hermes_cli/config.py:3259-3265"
+
+This patch is currently a no-op marker. It will not modify any files
+when applied (only adds this commit message header).
+--
+2.50.1

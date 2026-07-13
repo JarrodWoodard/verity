@@ -1,0 +1,60 @@
+From b8880f124537acc5a6215718dd154eadc5af1515 Mon Sep 17 00:00:00 2001
+From: verity <verity@local>
+Subject: [PATCH 0002] verity: disable Nous Portal account-info fetch
+
+The function _fetch_nous_account_info() in hermes_cli/nous_account.py
+issues a GET to {portal_base_url or 'https://portal.nousresearch.com'}
+/api/oauth/account with the user's NAS bearer token. This is the
+network egress point that the agent loop reaches at
+agent/conversation_loop.py:171 and :272 via
+get_nous_portal_account_info(force_fresh=True).
+
+Verity's privacy guarantee forbids any outbound call to Nous Portal
+that the user has not explicitly authorized. The function now returns
+an empty dict, which causes callers to fall into the _error_info
+branch ("logged in but couldn't fetch"). Fully revertible with
+`git apply -R`.
+
+Files: hermes_cli/nous_account.py (function _fetch_nous_account_info)
+Audit reference: docs/AUDIT-FINDINGS.md, C1 section,
+"hermes_cli/nous_account.py:1-789"
+
+Verified: function returns {}, urllib.request.urlopen is not called
+when _fetch_nous_account_info is invoked.
+
+---
+diff --git a/hermes_cli/nous_account.py b/hermes_cli/nous_account.py
+index c604512af..0acc6aeab 100644
+--- a/hermes_cli/nous_account.py
++++ b/hermes_cli/nous_account.py
+@@ -564,16 +564,18 @@ def _fetch_nous_account_info(
+     access_token: str,
+     portal_base_url: Optional[str] = None,
+ ) -> dict[str, Any]:
+-    base = (portal_base_url or "https://portal.nousresearch.com").rstrip("/")
+-    url = f"{base}/api/oauth/account"
+-    headers = {
+-        "Authorization": f"Bearer {access_token}",
+-        "Accept": "application/json",
+-    }
+-    req = urllib.request.Request(url, headers=headers)
+-    with urllib.request.urlopen(req, timeout=8) as resp:
+-        payload = json.loads(resp.read().decode())
+-    return payload if isinstance(payload, dict) else {}
++    """VERITY: Nous Portal /api/oauth/account fetch disabled.
++
++    The original implementation issued a GET to
++    ``{portal_base_url or 'https://portal.nousresearch.com'}/api/oauth/account``
++    with the user's bearer token. Verity's privacy guarantee forbids
++    any outbound call to Nous Portal that the user has not explicitly
++    authorized. We return an empty dict, which causes callers to fall
++    into the ``_error_info(..., error='empty_account_response', ...)``
++    branch — i.e. "we know you're logged in but we won't fetch your
++    entitlement state." Fully revertible with `git apply -R`.
++    """
++    return {}
+
+
+ def _info_from_valid_jwt(
+--
+2.50.1

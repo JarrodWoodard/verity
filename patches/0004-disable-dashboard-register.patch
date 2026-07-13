@@ -1,0 +1,124 @@
+From b8880f124537acc5a6215718dd154eadc5af1515 Mon Sep 17 00:00:00 2001
+From: verity <verity@local>
+Subject: [PATCH 0004] verity: disable Nous Portal dashboard registration
+
+The function _register_self_hosted_client() in
+hermes_cli/dashboard_register.py POSTs to
+{portal_base_url.rstrip('/')}/api/oauth/self-hosted-client with the
+user's NAS bearer token, returning a freshly-minted `agent:{id}`
+OAuth client ID.
+
+Verity's privacy guarantee forbids any outbound call to Nous Portal
+that the user has not explicitly authorized. The function now raises
+RuntimeError — the same shape callers already handle. Fully
+revertible with `git apply -R`.
+
+Files: hermes_cli/dashboard_register.py (function _register_self_hosted_client)
+Audit reference: docs/AUDIT-FINDINGS.md, C1 section,
+"hermes_cli/dashboard_register.py:1-427"
+
+Verified: _register_self_hosted_client() raises RuntimeError on call;
+urllib.request.urlopen is never invoked.
+
+---
+diff --git a/hermes_cli/dashboard_register.py b/hermes_cli/dashboard_register.py
+index 9f6809a57..2886142e1 100644
+--- a/hermes_cli/dashboard_register.py
++++ b/hermes_cli/dashboard_register.py
+@@ -99,82 +99,21 @@ def _register_self_hosted_client(
+     existing_client_id: Optional[str] = None,
+     timeout: float = 15.0,
+ ) -> dict:
+-    """POST to the portal's self-hosted-client endpoint and return the JSON body.
+-
+-    When ``existing_client_id`` is provided (the client_id this install
+-    persisted on a prior run), it is sent so the portal updates that existing
+-    dashboard record in place instead of minting a duplicate — this is what
+-    makes re-running ``hermes dashboard register`` idempotent. The portal
+-    falls back to creating a fresh client if the id no longer resolves to a row
+-    in the caller's org (stale/deleted), so passing it is always safe.
+-
+-    ``name`` may be ``None`` on the idempotent update path (re-run without an
+-    explicit ``--name``): omitting it tells the portal to keep the name it
+-    already stored rather than overwriting it. It is required on the create
+-    path; the caller guarantees a value there.
+-
+-    Raises RuntimeError with a user-facing message on any non-2xx response or
+-    transport failure.
++    """VERITY: dashboard self-hosted-client registration disabled.
++
++    The original implementation POSTed to
++    ``{portal_base_url.rstrip('/')}/api/oauth/self-hosted-client`` with
++    the user's NAS bearer token, returning a freshly-minted
++    ``agent:{id}`` OAuth client ID. Verity's privacy guarantee forbids
++    any outbound call to Nous Portal that the user has not explicitly
++    authorized. We raise RuntimeError — the same shape callers already
++    handle. Fully revertible with `git apply -R`.
+     """
+-    url = f"{portal_base_url.rstrip('/')}/api/oauth/self-hosted-client"
+-    body: dict[str, str] = {}
+-    if name:
+-        body["name"] = name
+-    if custom_redirect_uri:
+-        body["custom_redirect_uri"] = custom_redirect_uri
+-    if existing_client_id:
+-        body["client_id"] = existing_client_id
+-
+-    data = json.dumps(body).encode("utf-8")
+-    req = urllib.request.Request(
+-        url,
+-        data=data,
+-        method="POST",
+-        headers={
+-            "Authorization": f"Bearer {access_token}",
+-            "Content-Type": "application/json",
+-            "Accept": "application/json",
+-        },
++    raise RuntimeError(
++        "Verity: `hermes dashboard register` is disabled. "
++        "Verity never registers self-hosted dashboards with Nous Portal."
+     )
+ 
+-    try:
+-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+-            payload = json.loads(resp.read().decode())
+-    except urllib.error.HTTPError as exc:
+-        # The endpoint returns structured JSON errors ({error, error_description}).
+-        detail = ""
+-        try:
+-            err_body = json.loads(exc.read().decode())
+-            detail = (
+-                err_body.get("error_description")
+-                or err_body.get("error")
+-                or ""
+-            )
+-        except Exception:
+-            pass
+-        if exc.code == 401:
+-            raise RuntimeError(
+-                "Nous Portal rejected the access token (401). "
+-                "Try `hermes auth add nous` to re-authenticate."
+-            ) from exc
+-        if exc.code == 403:
+-            raise RuntimeError(
+-                detail
+-                or "Your account is not permitted to register a self-hosted dashboard."
+-            ) from exc
+-        raise RuntimeError(
+-            f"Portal returned HTTP {exc.code}"
+-            + (f": {detail}" if detail else "")
+-        ) from exc
+-    except urllib.error.URLError as exc:
+-        raise RuntimeError(
+-            f"Could not reach Nous Portal at {portal_base_url}: {exc.reason}"
+-        ) from exc
+-
+-    if not isinstance(payload, dict) or not payload.get("client_id"):
+-        raise RuntimeError("Portal returned an unexpected response (no client_id).")
+-    return payload
+-
+ 
+ def _print_post_register_hint(
+     *,
+--
+2.50.1

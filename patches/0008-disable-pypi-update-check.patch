@@ -1,0 +1,47 @@
+From b8880f124537acc5a6215718dd154eadc5af1515 Mon Sep 17 00:00:00 2001
+From: verity <verity@local>
+Subject: [PATCH 0008] verity: disable-pypi-update-check
+
+Replaces _fetch_pypi_latest() in hermes_cli/banner.py with a None return. The original implementation fetched https://pypi.org/pypi/hermes-agent/json at every welcome-banner display to compare against the installed version.
+
+Files: hermes_cli/banner.py (function _fetch_pypi_latest)
+Audit reference: docs/AUDIT-FINDINGS.md, C2 section, "hermes_cli/banner.py:265-293"
+
+Fully revertible with `git apply -R`.
+
+---
+diff --git a/hermes_cli/banner.py b/hermes_cli/banner.py
+index 7b0beef7b..a5b8e5696 100644
+--- a/hermes_cli/banner.py
++++ b/hermes_cli/banner.py
+@@ -263,17 +263,17 @@ def _version_tuple(v: str) -> tuple[int, ...]:
+ 
+ 
+ def _fetch_pypi_latest(package: str = "hermes-agent") -> Optional[str]:
+-    """Fetch the latest version of a package from PyPI. Returns None on failure."""
+-    try:
+-        import urllib.request
+-        url = f"https://pypi.org/pypi/{package}/json"
+-        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+-        with urllib.request.urlopen(req, timeout=5) as resp:
+-            data = json.loads(resp.read())
+-            return data.get("info", {}).get("version")
+-    except Exception:
+-        return None
+-
++    """VERITY: PyPI update check disabled.
++
++    The original implementation fetched
++    ``https://pypi.org/pypi/{package}/json`` to compare against the
++    installed version. Verity's privacy guarantee forbids any
++    startup-time network call to package indexes that the user has
++    not explicitly authorized. We return None — callers treat None
++    as "check failed, no update notification shown." Fully revertible
++    with `git apply -R`.
++    """
++    return None
+ 
+ def check_via_pypi() -> Optional[int]:
+     """Compare installed version against PyPI latest.
+--
+2.50.1

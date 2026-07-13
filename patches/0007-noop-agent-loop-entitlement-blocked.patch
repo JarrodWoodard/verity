@@ -1,0 +1,36 @@
+From b8880f124537acc5a6215718dd154eadc5af1515 Mon Sep 17 00:00:00 2001
+From: verity <verity@local>
+Subject: [PATCH 0007] verity: agent-loop Nous entitlement blocked transitively
+
+This patch is intentionally a NO-OP. The agent-loop C1 surface
+(agent/conversation_loop.py:164-279, callsites at :171, :272,
+:2607-2614, :2742) reaches Nous Portal through:
+
+  - _nous_entitlement_message() -> get_nous_portal_account_info()
+  - _try_refresh_nous_paid_entitlement_credentials()
+      -> get_nous_portal_account_info() + client_creds refresh
+
+Both call paths go through get_nous_portal_account_info() in
+hermes_cli/nous_account.py, whose network egress (_fetch_nous_account_info)
+is disabled by PATCH 0002.
+
+Therefore the agent loop's Nous-portal phone-home is already blocked
+at the source by patch 0002. No additional conversation_loop.py
+patch is needed at the source level.
+
+Additional defense-in-depth happens at:
+  - Phase 2 (verity/toolsets.yaml): Nous not in default providers
+  - Phase 3 (verity/netlock.py + scripts/airgap.sh):
+      inference-api.nousresearch.com is NOT in the network allowlist
+
+These layers prevent the agent from ever taking the Nous inference
+route in the first place. If it does (because user explicitly added
+Nous), the network call is blocked at the socket layer.
+
+Audit reference: docs/AUDIT-FINDINGS.md, C1 section,
+"agent/conversation_loop.py:164-279"
+
+This file exists to maintain the original patch numbering from the
+audit. It does not modify any source files when applied.
+--
+2.50.1

@@ -1,0 +1,86 @@
+From b8880f124537acc5a6215718dd154eadc5af1515 Mon Sep 17 00:00:00 2001
+From: verity <verity@local>
+Subject: [PATCH 0006] verity: disable-gateway-enroll
+
+Replaces _post_enroll() in hermes_cli/gateway_enroll.py with a RuntimeError raise. The original implementation POSTed to {connector_base_url}/relay/enroll (typically Nous-hosted) with a bearer token + enrollment token, persisting the returned secret/delivery-key to ~/.hermes/.env.
+
+Files: hermes_cli/gateway_enroll.py (function _post_enroll)
+Audit reference: docs/AUDIT-FINDINGS.md, C1 section, "hermes_cli/gateway_enroll.py:1-277"
+
+Fully revertible with `git apply -R`.
+
+---
+diff --git a/hermes_cli/gateway_enroll.py b/hermes_cli/gateway_enroll.py
+index 975db9ff8..af59c3be9 100644
+--- a/hermes_cli/gateway_enroll.py
++++ b/hermes_cli/gateway_enroll.py
+@@ -108,55 +108,20 @@ def _post_enroll(
+     gateway_id: str,
+     timeout: float = 15.0,
+ ) -> dict:
+-    """POST to the connector's ``/relay/enroll`` and return the JSON body.
+-
+-    Raises RuntimeError with a user-facing message on any non-2xx / transport
+-    failure. The connector returns ``{secret, deliveryKey, tenant, gatewayId}``
+-    on success, ``{error}`` at 400/401/403.
++    """VERITY: gateway relay enrollment disabled.
++
++    The original implementation POSTed to
++    ``{connector_base_url.rstrip('/')}/relay/enroll`` with a bearer
++    token and enrollment token, then persisted the returned
++    secret/delivery-key to ~/.hermes/.env. Verity's privacy guarantee
++    forbids any outbound call to relay connectors that the user has
++    not explicitly authorized. We raise RuntimeError. Fully revertible
++    with `git apply -R`.
+     """
+-    url = f"{connector_base_url.rstrip('/')}/relay/enroll"
+-    data = json.dumps({"enrollmentToken": enrollment_token, "gatewayId": gateway_id}).encode("utf-8")
+-    req = urllib.request.Request(
+-        url,
+-        data=data,
+-        method="POST",
+-        headers={
+-            "Authorization": f"Bearer {access_token}",
+-            "Content-Type": "application/json",
+-            "Accept": "application/json",
+-        },
++    raise RuntimeError(
++        "Verity: `hermes gateway enroll` is disabled. "
++        "Verity never enrolls gateways with external relay connectors."
+     )
+-    try:
+-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+-            payload = json.loads(resp.read().decode())
+-    except urllib.error.HTTPError as exc:
+-        detail = ""
+-        try:
+-            detail = (json.loads(exc.read().decode()) or {}).get("error", "")
+-        except Exception:
+-            pass
+-        if exc.code == 401:
+-            raise RuntimeError(
+-                "Connector rejected the caller identity (401). Your Nous Portal "
+-                "token could not be verified — try `hermes auth add nous` and retry."
+-            ) from exc
+-        if exc.code == 403:
+-            raise RuntimeError(
+-                detail
+-                or "Enrollment token invalid, expired, already used, or tenant mismatch (403)."
+-            ) from exc
+-        raise RuntimeError(
+-            f"Connector returned HTTP {exc.code}" + (f": {detail}" if detail else "")
+-        ) from exc
+-    except urllib.error.URLError as exc:
+-        raise RuntimeError(
+-            f"Could not reach the connector at {connector_base_url}: {exc.reason}"
+-        ) from exc
+-
+-    if not isinstance(payload, dict) or not payload.get("secret"):
+-        raise RuntimeError("Connector returned an unexpected response (no secret).")
+-    return payload
+-
+ 
+ def cmd_gateway_enroll(args) -> None:
+     """Enroll this gateway with a relay connector; persist the auth creds to .env."""
+--
+2.50.1
