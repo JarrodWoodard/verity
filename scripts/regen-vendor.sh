@@ -57,9 +57,17 @@ if [[ ! -d "$HERMES_SRC/.git" ]]; then
     exit 1
 fi
 
-WT="$WORKTREE_PARENT/verity-hermes-$$"
-echo "→ Creating tmp worktree at $WT"
-echo "→ Pinned ref: $PINNED_REF"
+# Check for an existing worktree before creating a new one
+EXISTING="$(find "$WORKTREE_PARENT" -maxdepth 1 -name "verity-hermes-*" -type d 2>/dev/null | head -1)"
+if [[ -n "$EXISTING" ]]; then
+    echo "→ Reusing existing worktree at $EXISTING"
+    WT="$EXISTING"
+else
+    WT="$WORKTREE_PARENT/verity-hermes-$$"
+    echo "→ Creating tmp worktree at $WT"
+    echo "→ Pinned ref: $PINNED_REF"
+    git -C "$HERMES_SRC" worktree add "$WT" "$PINNED_REF" 2>&1
+fi
 echo
 echo "Workflow:"
 echo "  cd $WT"
@@ -68,4 +76,4 @@ echo "  git diff path/to/file.py > $VERITY_ROOT/patches/NNNN-name.patch"
 echo "  cd $VERITY_ROOT"
 echo "  verity regen-vendor --clean"
 echo
-echo "(Add export VERITY_WT=$WT to your shell for convenience.)"
+echo "(export VERITY_WT=$WT)"
