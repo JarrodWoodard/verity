@@ -1,7 +1,7 @@
 {
   "tag": "verity-v1",
-  "timestamp": "2026-07-13T21:32:43Z",
-  "change": "verify VERITY_SYSTEM_PROMPT injection works",
+  "timestamp": "2026-07-13T21:35:11Z",
+  "change": "verify netlock works",
   "before_tag": null,
   "hermes_pinned": "b8880f124537acc5a6215718dd154eadc5af1515",
   "files_changed": [
@@ -34,14 +34,29 @@
       "detail": "1 files modified"
     },
     {
-      "name": "canned prompt:verity-prepend",
-      "passed": null,
-      "detail": "skipped (missing dep: No module named 'httpx')"
+      "name": "canned netlock:urlopen:portal",
+      "passed": true,
+      "detail": "blocked"
+    },
+    {
+      "name": "canned netlock:urlopen:pypi",
+      "passed": true,
+      "detail": "blocked"
+    },
+    {
+      "name": "canned netlock:Request:portal",
+      "passed": true,
+      "detail": "blocked"
+    },
+    {
+      "name": "canned netlock:socket:portal",
+      "passed": true,
+      "detail": "blocked"
     },
     {
       "name": "agent-generated test",
-      "passed": null,
-      "detail": "skipped (missing dep: No module named 'httpx')"
+      "passed": true,
+      "detail": "allowlist={'127.0.0.1', 'localhost', 'api.minimax.io'}"
     }
   ]
 }

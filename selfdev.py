@@ -206,9 +206,13 @@ def static_checks(wt: Path, patch_path: Path | None) -> list[dict]:
     except Exception as e:
         results.append({"name": "netlock import+install", "passed": False,
                         "detail": str(e)})
-    finally:
-        if "netlock" in sys.modules:
-            del sys.modules["netlock"]
+    # NOTE: do NOT delete netlock from sys.modules here. The canned netlock
+    # battery in T1 uses the same module instance — and crucially, the same
+    # NetworkLockError class — to match the exception type raised by the
+    # patched urllib.request.Request (which netlock.install() already monkey-
+    # patched in T0). If we deleted the module here, T1's re-import would
+    # get a fresh NetworkLockError class, and isinstance checks against
+    # the patched Request's exception would fail (the bug we hit).
 
     # T0.3: main.py --check
     test_home = Path(tempfile.mkdtemp(prefix="verity-selfdev-home-"))
@@ -297,12 +301,15 @@ def behavioral_checks(wt: Path, change_type: str) -> list[dict]:
                     fn()
                     results.append({"name": f"canned netlock:{name}",
                                     "passed": False, "detail": "should have raised"})
-                except netlock.NetworkLockError:
+                except netlock.NetworkLockError as e:
                     results.append({"name": f"canned netlock:{name}",
                                     "passed": True, "detail": "blocked"})
                 except Exception as e:
+                    import traceback
+                    tb = traceback.format_exc()
                     results.append({"name": f"canned netlock:{name}",
-                                    "passed": False, "detail": f"{type(e).__name__}"})
+                                    "passed": False,
+                                    "detail": f"{type(e).__name__}: {str(e)[:80]}\n  TB: {tb.splitlines()[-3:]}"})
         finally:
             if "netlock" in sys.modules:
                 del sys.modules["netlock"]
@@ -475,6 +482,16 @@ def cmd_selfdev(args):
             _run(["git", "tag", "-d", new_tag])
             return 1
 
+        # Require at least one real T0 pass too. Netlock install always
+        # passes (we have netlock as a dep). main.py/airgap depend on
+        # what's installed. If everything skipped, something's off.
+        any_t0_pass = any(r.get("passed") is True for r in t0)
+        if not any_t0_pass:
+            print()
+            print("=== T0 ALL-SKIP — no static check actually ran ===")
+            _run(["git", "tag", "-d", new_tag])
+            return 1
+
         # Step 6: behavioral checks (T1)
         print()
         print("=== T1: behavioral checks ===")
@@ -543,8 +560,9 @@ def cmd_selfdev(args):
             print(f"  warn: no commit created (manifest marker only)")
 
         print()
-        print(f"=== DONE: candidate promoted as {new_tag} ===")
+        print(f"=== DONE: snapshot {new_tag} promoted ===")
         print(f"rollback: python3 verity/selfdev.py rollback {before_tag or new_tag}")
+        print(f"applied to verity repo at commit HEAD; Hermes patches remain in verity/patches/ for user to apply separately")
         return 0
     finally:
         cleanup_worktree(wt)
