@@ -20,3 +20,9 @@ auth.json
 audit/snapshots/
 audit/strace/
 audit/tcpdump/
+
+# Selfdev transient state — manifest files change every run
+.selfdev/*.json
+.selfdev/*.adopted
+# But keep agent-test.py — it's the user's authored test
+!.selfdev/.gitkeep
