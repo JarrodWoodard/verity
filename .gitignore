@@ -1,0 +1,20 @@
+# Verity working state
+vendor/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+
+# Secrets — never commit
+.env
+.env.*
+*.pem
+*.key
+auth.json
+
+# Audit artifacts (regenerable)
+audit/snapshots/
+audit/strace/
+audit/tcpdump/
