@@ -24,10 +24,12 @@ verity/
 ├── patches/             — numbered .patch files applied against pinned Hermes ref
 ├── scripts/
 │   ├── PINNED-REF       — git SHA verity is pinned to
-│   └── regen-vendor.sh  — creates tmp worktree for patch generation
+│   ├── regen-vendor.sh  — creates tmp worktree for patch generation
+│   └── airgap.sh        — Layer 3: OS-level network namespace + iptables
 ├── system_prompt.md     — Verity's identity block (prepended to agent prompt)
 ├── toolsets.yaml        — default-deny toolset list
 ├── providers.yaml       — provider + network allowlist
+├── netlock.py           — Layer 2: Python-level egress filter
 └── main.py              — entrypoint; validates config, then launches Hermes
 ```
 
@@ -76,11 +78,13 @@ python3 verity/main.py allow api.example.com
 The privacy guarantee is enforced at three independent layers:
 
 1. **Source patches** (`verity/patches/`) strip C1/C2/C3/C4 sites.
-2. **Override layer** (`verity/system_prompt.md` + `verity/main.py`)
-   replaces the agent's identity and refuses to launch on
-   misconfiguration.
-3. **Network namespace** (Phase 3, `scripts/airgap.sh`) blocks any
-   outbound connection not on `verity/providers.yaml` `network_allowlist`.
+2. **Python netlock** (`verity/netlock.py`) — monkeypatches urllib,
+   httpx, requests, aiohttp, websockets, and socket.socket.connect
+   to refuse non-allowlisted destinations. Runs unconditionally.
+3. **Network namespace** (`scripts/airgap.sh`) — `unshare -n` plus
+   iptables/nftables. Requires root or sudo for full Layer 3
+   enforcement. Without root, the namespace is created but the
+   firewall rules cannot be loaded; Layer 2 still holds.
 
 ## Guarantees (design goals)
 

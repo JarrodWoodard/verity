@@ -256,3 +256,88 @@ verity/
   `hermes-cua` by default, the toolset deny-list refuses to start.
 - **Provider drift.** If a user accidentally switches to a denied
   provider, the entrypoint refuses to launch.
+
+## Phase 3 — Network namespace + Python netlock
+
+Two independent layers:
+
+```
+verity/netlock.py        — Python-level egress filter (Layer 2)
+scripts/airgap.sh        — OS-level network namespace + iptables (Layer 3)
+```
+
+### verity/netlock.py
+
+Monkeypatches at install() time:
+- `urllib.request.urlopen` and `urllib.request.Request`
+- `httpx.get`, `httpx.post`, `httpx.Client.send`
+- `requests.get/post/put/patch/delete/head`, `requests.Session.send`
+- `aiohttp.ClientSession._request`
+- `websockets.connect`
+- `socket.socket.connect` (lowest-level belt-and-suspenders)
+
+Allowlist comes from `verity/providers.yaml` `network_allowlist:`,
+with pre-resolution: every hostname is resolved at install() time
+and the resulting IPs are added to the in-memory allowlist. This
+handles the case where urlopen does its own DNS first and passes
+an IP literal.
+
+Verified behaviors (7/7 tests pass):
+- `urlopen("https://portal.nousresearch.com/...")` → NetworkLockError
+- `urlopen("https://api.minimax.io/v1/models")` → reaches network (allowed)
+- `urlopen("http://127.0.0.1:11434/...")` → allowed (localhost)
+- `socket.connect(("portal.nousresearch.com", 443))` → NetworkLockError
+- `socket.connect(("127.0.0.1", 80))` → allowed
+- `Request("https://portal.nousresearch.com/...")` → NetworkLockError at construction
+- `socket.connect(("10.0.0.1", 80))` → allowed (RFC1918 private)
+
+### scripts/airgap.sh
+
+Pre-flight checks:
+- `unshare`, `iptables` or `nft` available
+- Detect privilege model (root vs user namespace)
+- Pre-resolve all allowlisted domains to IPs
+- Print summary of allowlisted IPs
+
+Modes:
+- `--check`: validate config, don't launch
+- `--allow HOST`: append a domain to providers.yaml
+- default: `unshare -n` into a new namespace, apply iptables/nft
+  rules (drop everything except allowlisted IPs + loopback),
+  set `VERITY_SYSTEM_PROMPT` and `VERITY_NETLOCK=1`, exec main.py.
+
+### Privilege requirements for Layer 3
+
+Verified during this turn:
+- The namespace can be created without root (via `unshare -U -n --map-root-user`)
+- BUT: netfilter modules cannot be loaded from inside an unprivileged
+  user namespace. iptables/nft will fail with "RULE_APPEND failed".
+- For full Layer 3 enforcement, run `sudo scripts/airgap.sh` (or as root).
+
+The script detects this and produces a clear warning:
+```
+warn: running without root. OS-level firewall rules inside the netns
+      require CAP_NET_ADMIN and will likely fail. Verity's Python
+      netlock (verity/netlock.py) still enforces the allowlist at
+      the Python level. For full Layer 3 enforcement, run as root
+      or use sudo.
+```
+
+This is honest: Layer 3 (OS firewall) is conditional on root.
+Layer 2 (Python netlock) is unconditional and runs regardless.
+Layer 1 (source patches) is unconditional.
+
+### What Phase 3 catches that Layers 1+2 don't
+
+- **Subprocess-spawned tools** that bypass Python entirely (e.g. a
+  Hermes plugin that shells out to `curl` or invokes a native
+  HTTP library via ctypes).
+- **Native extensions** that make socket calls directly.
+- **Defense in depth:** even if netlock has a bug, the OS firewall
+  holds. Even if both have bugs, the source patches hold.
+
+### Tested but not yet deployable
+
+The user-namespace iptables failure on this kernel is documented.
+To get full Layer 3, run `sudo scripts/airgap.sh` or as root.
+Layer 2 works in all conditions.
