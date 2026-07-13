@@ -1,0 +1,47 @@
+{
+  "tag": "verity-v1",
+  "timestamp": "2026-07-13T21:32:43Z",
+  "change": "verify VERITY_SYSTEM_PROMPT injection works",
+  "before_tag": null,
+  "hermes_pinned": "b8880f124537acc5a6215718dd154eadc5af1515",
+  "files_changed": [
+    "0011-verity-system-prompt-hook.patch"
+  ],
+  "tests": [
+    {
+      "name": "no rejected hunks",
+      "passed": true,
+      "detail": "ok"
+    },
+    {
+      "name": "netlock import+install",
+      "passed": true,
+      "detail": "allowlist size=3"
+    },
+    {
+      "name": "main.py --check",
+      "passed": true,
+      "detail": "OK: Verity configuration checks passed\n"
+    },
+    {
+      "name": "airgap --check",
+      "passed": true,
+      "detail": "OK: airgap pre-flight passed. Run 'scripts/airgap.sh' to launch."
+    },
+    {
+      "name": "patch took effect",
+      "passed": true,
+      "detail": "1 files modified"
+    },
+    {
+      "name": "canned prompt:verity-prepend",
+      "passed": null,
+      "detail": "skipped (missing dep: No module named 'httpx')"
+    },
+    {
+      "name": "agent-generated test",
+      "passed": null,
+      "detail": "skipped (missing dep: No module named 'httpx')"
+    }
+  ]
+}
