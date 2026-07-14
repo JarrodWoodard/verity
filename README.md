@@ -1,101 +1,121 @@
 # Verity
 
-A privacy-hardened, self-developing fork of
-[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent).
+A privacy-hardened, self-developing fork of [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent).
 
-See `docs/PLAN.md` for the full plan, `docs/AUDIT-FINDINGS.md` for
-what we've found so far, and `audit/NETWORK-SINKS.md` for every
-network egress site.
+Three guarantees:
 
-## Status
+1. **No behavioral instructions from upstream are injected unless they
+   pass through Verity's review.** Verity overrides the system prompt;
+   the agent runs under Verity's identity, not Hermes' default.
 
-Phase 0 (audit) in progress. No source changes yet.
+2. **No outbound network calls without explicit permission.** Only the
+   LLM provider you configured (default: local Ollama or MiniMax) is
+   reachable. Phone-home surfaces in upstream Hermes are stripped via
+   patches; a Python-level netlock catches anything patches miss; an
+   OS-level airgap (with sudo) blocks subprocess-bypass.
+
+3. **Verity can develop itself.** Snapshots before every change,
+   tests in an isolated worktree, git tags for rollback. Changes that
+   break tests are discarded.
+
+## Install
+
+Requires Hermes already installed (the standard Hermes CLI install).
+
+```bash
+git clone https://github.com/JarrodWoodard/verity
+cd verity
+python3 install.py                          # apply patches + install netlock
+python3 main.py --check                     # validate config
+python3 main.py                             # launch Hermes through Verity
+```
+
+To run in an airgapped network namespace (Layer 3):
+
+```bash
+sudo bash scripts/airgap.sh                  # full Layer 3 enforcement
+bash scripts/airgap.sh --check              # dry-run pre-flight
+```
 
 ## Layout
 
 ```
 verity/
-├── README.md            — this file
-├── docs/
-│   ├── PLAN.md          — overall plan, phases, risk register
-│   └── AUDIT-FINDINGS.md — code-level audit notes
-├── audit/
-│   └── NETWORK-SINKS.md — every network egress site, classified
-├── patches/             — numbered .patch files applied against pinned Hermes ref
+├── install.py            — bootstrap: apply patches, install netlock, write manifest
+├── main.py               — entrypoint; validates config, sets VERITY_SYSTEM_PROMPT, launches Hermes
+├── selfdev.py            — Phase 4: snapshot → isolate → test → promote → rollback
+├── update.py             — Phase 5: absorb new Hermes releases (3-way merge + audit)
+├── netlock.py            — Layer 2: Python-level egress filter (urllib, httpx, requests, aiohttp, websockets, socket)
+├── system_prompt.md      — Verity's identity block (prepended to agent prompt)
+├── toolsets.yaml         — default-deny toolset list
+├── providers.yaml        — provider + network allowlist
+├── patches/              — 11 numbered patches (9 real + 1 no-op + 1 placeholder)
 ├── scripts/
-│   ├── PINNED-REF       — git SHA verity is pinned to
-│   ├── regen-vendor.sh  — creates tmp worktree for patch generation
-│   ├── airgap.sh        — Layer 3: OS-level network namespace + iptables
+│   ├── PINNED-REF        — Hermes SHA we test against
+│   ├── regen-vendor.sh   — creates tmp worktree for patch generation
+│   ├── airgap.sh         — Layer 3: OS-level network namespace + iptables
 │   └── verity-supervisor.sh — pidfile-based supervised restart
-├── system_prompt.md     — Verity's identity block (prepended to agent prompt)
-├── toolsets.yaml        — default-deny toolset list
-├── providers.yaml       — provider + network allowlist
-├── netlock.py           — Layer 2: Python-level egress filter
-├── selfdev.py           — Phase 4: self-development orchestrator
-├── update.py            — Phase 5: Hermes update pipeline
-├── tests/               — canned test batteries for selfdev/update
-└── main.py              — entrypoint; validates config, then launches Hermes
+├── tests/                — canned test batteries for selfdev/update
+├── docs/
+│   ├── PLAN.md           — overall strategy + 6 phases
+│   ├── AUDIT-FINDINGS.md — code-level audit
+│   └── SMOKE-TEST-REPORT.md — end-to-end live test results
+├── audit/
+│   └── NETWORK-SINKS.md  — every Hermes egress site, classified
+└── .selfdev/             — transient: manifests, agent-authored tests
 ```
 
-## How patches are generated
+## Three-layer privacy guarantee
 
-We never store a persistent copy of Hermes in this repo. To generate
-or update a patch:
+| Layer | File | What it does |
+|-------|------|--------------|
+| 1. Source patches | `patches/*.patch` | Strip C1/C2/C3/C4 egress sites from Hermes source |
+| 2. Python netlock | `netlock.py` | Monkeypatch urllib/httpx/requests/aiohttp/websockets/socket to refuse non-allowlisted destinations |
+| 3. OS airgap | `scripts/airgap.sh` | `unshare -n` + iptables: deny everything except allowlisted IPs |
+
+Any one layer alone is not sufficient. All three together hold.
+
+## Self-development
+
+Verity can change itself safely:
 
 ```bash
-./scripts/regen-vendor.sh           # creates /tmp/verity-hermes-<pid>/
-cd /tmp/verity-hermes-<pid>          # work in tmp, not verity
-# make your edit
-git diff path/to/file.py > /path/to/verity/patches/NNNN-name.patch
-cd /path/to/verity
-./scripts/regen-vendor.sh --clean   # throw away the tmp worktree
+# Make a change to a Verity file
+# Then run selfdev to test and promote:
+python3 selfdev.py run "describe what you changed"
+
+# See version history:
+python3 selfdev.py list
+
+# Rollback if needed:
+python3 selfdev.py rollback verity-v3
 ```
 
-The pinned Hermes at `~/.hermes/hermes-agent/` is **never modified**.
-The tmp worktree is isolated and disposable.
+## Update from upstream
 
-## How to run
-
-`verity/main.py` is the entrypoint. It validates the user's Hermes
-config against Verity's allowlists and refuses to launch if there's
-a violation.
+When Nous ships a new Hermes release:
 
 ```bash
-# Check current config without launching
-python3 verity/main.py --check
-
-# Launch Hermes CLI through Verity (sets VERITY_SYSTEM_PROMPT,
-# validates provider/base_url/toolsets)
-python3 verity/main.py
-
-# Launch with self-development harness (Phase 4)
-python3 verity/main.py selfdev
-
-# Inspect current provider/toolset configuration
-python3 verity/main.py audit providers
-python3 verity/main.py audit toolsets
-
-# Add a domain to the network allowlist (explicit opt-in)
-python3 verity/main.py allow api.example.com
+python3 update.py run upstream/main    # or a specific SHA
 ```
 
-The privacy guarantee is enforced at three independent layers:
+This applies Verity's patches (with 3-way merge fallback), audits new
+egress sites, and refuses to update if any patch fails to apply.
 
-1. **Source patches** (`verity/patches/`) strip C1/C2/C3/C4 sites.
-2. **Python netlock** (`verity/netlock.py`) — monkeypatches urllib,
-   httpx, requests, aiohttp, websockets, and socket.socket.connect
-   to refuse non-allowlisted destinations. Runs unconditionally.
-3. **Network namespace** (`scripts/airgap.sh`) — `unshare -n` plus
-   iptables/nftables. Requires root or sudo for full Layer 3
-   enforcement. Without root, the namespace is created but the
-   firewall rules cannot be loaded; Layer 2 still holds.
+## Verification
 
-## Guarantees (design goals)
+```bash
+python3 main.py --check                 # Phase 2: config validates
+bash scripts/airgap.sh --check          # Phase 3: namespace setup OK
+python3 selfdev.py status               # Phase 4: selfdev state
+python3 update.py --help                # Phase 5: update CLI surface
+```
 
-1. Upstream Hermes updates can be merged cleanly. Patch series is
-   auditable. Every conflict is a deliberate re-review.
-2. Zero network egress without explicit permission. Three layers:
-   source patches, Python-level netlock, OS-level network namespace.
-3. Verity can develop itself. Its own system prompt and toolsets
-   override Hermes' defaults. Hermes is the substrate; Verity is
-   the authority.
+See `docs/SMOKE-TEST-REPORT.md` for the end-to-end live test that
+confirmed all five phases working against a real Hermes install with
+a real MiniMax-M3 LLM call.
+
+## License
+
+Verity is licensed under the same terms as upstream Hermes (MIT).
+Patches in `patches/` are derivative works of MIT-licensed code.
